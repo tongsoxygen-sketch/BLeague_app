@@ -1,0 +1,2804 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>蕉甲 JIAO LEAGUE · 实时文字解说模拟器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#0B0F17',
+            surface: '#151C2C',
+            surfaceElevated: '#1C263B',
+            cyberGreen: '#00E701',
+            cyberGreenDim: 'rgba(0, 231, 1, 0.14)',
+          },
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          animation: {
+            'pulse-fast': 'pulse 1.2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            'goal-pop': 'goalPop 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+            'slide-in-right': 'slideInRight 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+          },
+          keyframes: {
+            goalPop: {
+              '0%': { opacity: '0', transform: 'scale(0.75) translateY(18px)' },
+              '65%': { opacity: '1', transform: 'scale(1.04) translateY(-2px)' },
+              '100%': { opacity: '1', transform: 'scale(1) translateY(0)' },
+            },
+            slideInRight: {
+              '0%': { opacity: '0', transform: 'translateX(28px)' },
+              '100%': { opacity: '1', transform: 'translateX(0)' },
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0B0F17;
+      color: #F3F4F6;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0B0F17;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #27334D;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3A4B6E;
+    }
+  </style>
+</head>
+<body class="bg-[#0B0F17] text-gray-100 min-h-screen selection:bg-[#00E701]/25 selection:text-[#00E701]">
+  <div id="root"></div>
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo, useCallback } = React;
+
+    // =========================================================================
+    // CONSTANTS & SAMPLE DATA
+    // =========================================================================
+    const ADMIN_EMAIL = 'tongxygen923@gmail.com';
+    const DEFAULT_ADMIN_PASS = 'jiao2026';
+
+    const STORAGE_KEYS = {
+      AUTH: 'jiao_league_admin_auth_v1',
+      PASS_HASH: 'jiao_league_admin_pass_v1',
+      MATCHES: 'jiao_league_matches_v1',
+      ARCHIVES: 'jiao_league_archives_v1',
+      FOLLOWED: 'jiao_league_followed_v1',
+      VIEW_MODE: 'jiao_league_view_mode_v1',
+    };
+
+    const SAMPLE_RAW_SCRIPT = `蕉甲 第17轮
+巴萨拿坡蕉 1-3 国际米蓝蕉
+41’ 阿尔瓦雷斯造点，阿利松.桑托斯送点
+42’ 阿尔瓦雷斯 点球❌
+65’ 阿利松.桑托斯 乌龙球⭕
+70’ 阿尔瓦雷斯 助攻帕尔默
+79’ 帕斯 （主）
+84’ 帕尔默 助攻恩佐
+88’ 阿利松.桑托斯 红牌🟥（主）
+
+扑救次数
+0-3
+
+**比赛结束**`;
+
+    const SAMPLE_RAW_SCRIPT_2 = `蕉甲 第17轮
+皇马大香蕉 2-1 拜仁蕉仁
+18’ 贝林厄姆 助攻维尼修斯
+33’ 凯恩 （客）
+61’ 维尼修斯 点球罚丢
+77’ 姆巴佩 （主）
+
+扑救次数
+4-2
+
+**比赛结束**`;
+
+    const CONCISE_PROMPT_TEXT = `开发蕉甲实时文字解说模拟器（深色体育直播风 #0B0F17/#151C2C/#00E701）：
+1. 默认免登录玩家模式（防剧透隐藏未发生赛果与未来悬念）；点击右上角锁形图标或连续点击左上角徽标3次打开管理员登录，仅限 tongxygen923@gmail.com（默认密码 jiao2026，支持修改存 localStorage），登录后可切换观众视角/导播后台。
+2. 顶部实时比分滚播小窗展示已勾选直播比赛；支持关注比赛（🔔），开球/下半场开球触发站内横幅通知与音效；支持主页综合流与单场详情页；有效进球触发 GOAL 庆祝特效。
+3. 支持多场比赛管理与 localStorage 本地存档库，解析轮次、主客队、比分、助攻、乌龙球⭕、红牌🟥、扑救次数、**比赛结束**、点球❌/点球罚丢及造点/送点组合或单条写法。
+4. 支持暂停与 1x（1分钟=60秒真实流速）/2x/5x/15x/30x/60x 倍速，默认 45’ 半场休息锁定需手动点“开始下半场直播”，支持全场/只解说下半场/自定义起始分钟（起始前事件静默结算）。
+5. 精华解说勾选后射门/进球/点球走 4 幕递进且每幕停留时间翻倍；未勾选则屏蔽扑救次数额外事件且常规进球简洁播报；支持按“发生分钟”预约无进球悬念解说（射门/头球/抽射/远射或随机）。`;
+
+    // Simple deterministic hash helper for localStorage password verification
+    function simpleHash(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(16);
+    }
+
+    // Subtle Web Audio API notification chime without external assets
+    function playNotificationChime(type = 'kickoff') {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+
+        const notes = type === 'goal'
+          ? [523.25, 659.25, 783.99, 1046.5]
+          : [587.33, 880];
+
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type === 'goal' ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+
+          gain.gain.setValueAtTime(0.001, now + idx * 0.09);
+          gain.gain.exponentialRampToValueAtTime(0.09, now + idx * 0.09 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.09 + 0.28);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.09);
+          osc.stop(now + idx * 0.09 + 0.3);
+        });
+      } catch (_) {
+        // Ignore audio autoplay block if not yet interacted
+      }
+    }
+
+    // =========================================================================
+    // MATCH SCRIPT PARSER ENGINE
+    // =========================================================================
+    function parseMatchScript(rawText, matchId) {
+      const lines = (rawText || '')
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+
+      let round = '蕉甲 常规轮次';
+      let homeTeam = '主队蕉';
+      let awayTeam = '客队蕉';
+      let targetHomeScore = null;
+      let targetAwayScore = null;
+      let homeSaves = 0;
+      let awaySaves = 0;
+      let hasFullTimeMarker = false;
+      let expectingSavesLine = false;
+
+      const parsedEvents = [];
+      let orderCounter = 0;
+
+      // Helper to infer side from explicit (主)/(客) or player/score hints
+      const inferSide = (text, fallback = 'home') => {
+        if (/[（(]\s*主\s*[）)]/.test(text)) return 'home';
+        if (/[（(]\s*客\s*[）)]/.test(text)) return 'away';
+        if (text.includes(homeTeam)) return 'home';
+        if (text.includes(awayTeam)) return 'away';
+        return fallback;
+      };
+
+      const cleanPlayerName = (name) =>
+        (name || '')
+          .replace(/[（(]\s*[主客]\s*[）)]/g, '')
+          .replace(/乌龙球⭕?|点球❌|点球罚丢|红牌🟥?|黄牌🟨?|造点|送点/g, '')
+          .replace(/[，,。！!]+/g, ' ')
+          .trim();
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+
+        // 1. Round header
+        if (/蕉甲|第\s*\d+\s*轮|轮次/i.test(line) && !/^\d+\s*[’']/.test(line)) {
+          round = line.replace(/\*\*/g, '').trim();
+          continue;
+        }
+
+        // 2. Full-time marker
+        if (/\*\*\s*比赛结束\s*\*\*|^比赛结束$|^FT$/i.test(line)) {
+          hasFullTimeMarker = true;
+          expectingSavesLine = false;
+          continue;
+        }
+
+        // 3. Saves header or save ratio line
+        if (/^扑救次数[:：]?$/.test(line)) {
+          expectingSavesLine = true;
+          continue;
+        }
+        const saveMatch = line.match(/^(?:扑救次数[:：]?\s*)?(\d+)\s*[-–—:：]\s*(\d+)$/);
+        if (saveMatch && (expectingSavesLine || i > lines.length - 4)) {
+          homeSaves = parseInt(saveMatch[1], 10);
+          awaySaves = parseInt(saveMatch[2], 10);
+          expectingSavesLine = false;
+          continue;
+        }
+
+        // 4. Scoreboard line: e.g. "巴萨拿坡蕉 1-3 国际米蓝蕉"
+        const scoreLineMatch = line.match(/^(.+?)\s+(\d+)\s*[-–—:：]\s*(\d+)\s+(.+)$/);
+        if (scoreLineMatch && !/^\d+\s*[’']/.test(line)) {
+          homeTeam = scoreLineMatch[1].replace(/\*\*/g, '').trim();
+          targetHomeScore = parseInt(scoreLineMatch[2], 10);
+          targetAwayScore = parseInt(scoreLineMatch[3], 10);
+          awayTeam = scoreLineMatch[4].replace(/\*\*/g, '').trim();
+          continue;
+        }
+
+        // 5. Minute-prefixed events: e.g. "41’ 阿尔瓦雷斯造点，阿利松.桑托斯送点"
+        const minuteMatch = line.match(/^(\d{1,3})\s*[’']\s*(.+)$/);
+        if (minuteMatch) {
+          const minute = Math.min(120, Math.max(1, parseInt(minuteMatch[1], 10)));
+          const body = minuteMatch[2].trim();
+
+          // A. Penalty earn / concede ("造点" / "送点", single or combined)
+          const hasEarn = body.includes('造点');
+          const hasConcede = body.includes('送点');
+          if (hasEarn || hasConcede) {
+            let earnedBy = '';
+            let concededBy = '';
+
+            const combinedMatch = body.match(/([^，,]+?)造点[，,\s]+([^，,]+?)送点/);
+            if (combinedMatch) {
+              earnedBy = cleanPlayerName(combinedMatch[1]);
+              concededBy = cleanPlayerName(combinedMatch[2]);
+            } else {
+              if (hasEarn) {
+                const m = body.match(/([^\s，,]+?)\s*造点/);
+                if (m) earnedBy = cleanPlayerName(m[1]);
+              }
+              if (hasConcede) {
+                const m = body.match(/([^\s，,]+?)\s*送点/);
+                if (m) concededBy = cleanPlayerName(m[1]);
+              }
+            }
+
+            const side = inferSide(body, 'home');
+            parsedEvents.push({
+              id: `${matchId}-ev-${minute}-${++orderCounter}`,
+              matchId,
+              minute,
+              type: 'penalty_award',
+              side,
+              earnedBy: earnedBy || '进攻球员',
+              concededBy: concededBy || '防守球员',
+              rawText: body,
+            });
+            continue;
+          }
+
+          // B. Missed penalty ("点球❌" or "点球罚丢") - does NOT increment score
+          if (/点球❌|点球罚丢/.test(body)) {
+            const side = inferSide(body, 'home');
+            const takerRaw = body.replace(/点球❌|点球罚丢|[（(]\s*[主客]\s*[）)]/g, '').trim();
+            const taker = cleanPlayerName(takerRaw) || '主罚球员';
+            const outcome = /扑|门将|神扑/.test(body) ? 'saved' : minute % 2 === 0 ? 'saved' : 'wide';
+            parsedEvents.push({
+              id: `${matchId}-ev-${minute}-${++orderCounter}`,
+              matchId,
+              minute,
+              type: 'penalty_miss',
+              side,
+              player: taker,
+              missOutcome: outcome,
+              rawText: body,
+            });
+            continue;
+          }
+
+          // C. Own goal ("乌龙球⭕" or "乌龙球") - credits opposing team
+          if (/乌龙球⭕?|乌龙球/.test(body)) {
+            const offendingSide = inferSide(body, 'home');
+            const scoringSide = offendingSide === 'home' ? 'away' : 'home';
+            const playerRaw = body.replace(/乌龙球⭕?|乌龙球|[（(]\s*[主客]\s*[）)]/g, '').trim();
+            const player = cleanPlayerName(playerRaw) || '防守球员';
+            parsedEvents.push({
+              id: `${matchId}-ev-${minute}-${++orderCounter}`,
+              matchId,
+              minute,
+              type: 'own_goal',
+              side: scoringSide,
+              concedingSide: offendingSide,
+              player,
+              rawText: body,
+            });
+            continue;
+          }
+
+          // D. Red card ("红牌🟥" or "红牌")
+          if (/红牌🟥?|红牌/.test(body)) {
+            const side = inferSide(body, 'home');
+            const playerRaw = body.replace(/红牌🟥?|红牌|[（(]\s*[主客]\s*[）)]/g, '').trim();
+            const player = cleanPlayerName(playerRaw) || '场上球员';
+            parsedEvents.push({
+              id: `${matchId}-ev-${minute}-${++orderCounter}`,
+              matchId,
+              minute,
+              type: 'red_card',
+              side,
+              player,
+              rawText: body,
+            });
+            continue;
+          }
+
+          // E. Assist + Goal ("A 助攻B")
+          const assistMatch = body.match(/^(.+?)\s+助攻\s+(.+)$/);
+          if (assistMatch) {
+            const assister = cleanPlayerName(assistMatch[1]);
+            const scorer = cleanPlayerName(assistMatch[2]);
+            const side = inferSide(body, 'away');
+            parsedEvents.push({
+              id: `${matchId}-ev-${minute}-${++orderCounter}`,
+              matchId,
+              minute,
+              type: 'goal',
+              side,
+              scorer: scorer || '进攻球员',
+              assister: assister || null,
+              hasSpecialManner: true,
+              rawText: body,
+            });
+            continue;
+          }
+
+          // F. Standard Goal (e.g. "79’ 帕斯 （主）" or with shot manner)
+          const side = inferSide(body, 'home');
+          const hasManner = /头球|抽射|凌空|远射|任意球|点球|倒钩|挑射|单刀/.test(body);
+          const scorer = cleanPlayerName(body) || '进球球员';
+          parsedEvents.push({
+            id: `${matchId}-ev-${minute}-${++orderCounter}`,
+            matchId,
+            minute,
+            type: 'goal',
+            side,
+            scorer,
+            assister: null,
+            hasSpecialManner: hasManner,
+            rawText: body,
+          });
+        }
+      }
+
+      parsedEvents.sort((a, b) => a.minute - b.minute);
+
+      return {
+        round,
+        homeTeam,
+        awayTeam,
+        targetHomeScore,
+        targetAwayScore,
+        homeSaves,
+        awaySaves,
+        hasFullTimeMarker,
+        events: parsedEvents,
+      };
+    }
+
+    // =========================================================================
+    // COMMENTARY SEQUENCE GENERATOR (HIGHLIGHT 4-ACT VS STANDARD VS SUSPENSE)
+    // =========================================================================
+    function buildCommentaryStagesForEvent(ev, match, isHighlight) {
+      const homeName = match.parsed.homeTeam;
+      const awayName = match.parsed.awayTeam;
+      const teamName = ev.side === 'home' ? homeName : awayName;
+      const oppName = ev.side === 'home' ? awayName : homeName;
+      const sideTag = ev.side === 'home' ? '主队' : '客队';
+
+      // 1. Penalty earn / concede
+      if (ev.type === 'penalty_award') {
+        const baseActs = [
+          {
+            title: '禁区对抗升级',
+            text: `${ev.minute}’ 进攻方杀入禁区腹地！${ev.earnedBy} 倚住防守球员寻求突破，${ev.concededBy} 贴身紧逼防守。`,
+            badge: '十二码悬念',
+            accent: 'amber',
+          },
+          {
+            title: '倒地瞬间全场屏息',
+            text: `${ev.minute}’ ${ev.earnedBy} 在禁区内突然倒地，${ev.concededBy} 做出防守动作，看台与替补席瞬间站起！`,
+            badge: '判罚焦点',
+            accent: 'amber',
+          },
+          {
+            title: '主裁鸣哨与沟通',
+            text: `${ev.minute}’ 主裁判第一时间鸣哨示意，并与边裁、第四官员及视频助理裁判保持密切沟通。`,
+            badge: 'VAR 复核',
+            accent: 'amber',
+          },
+          {
+            title: '果断指向十二码点',
+            text: `${ev.minute}’ 裁判坚定指向点球点！${ev.earnedBy} 造点成功，${ev.concededBy} 送点，${teamName} 获得绝佳点球机会！`,
+            badge: '点球判罚',
+            accent: 'amber',
+          },
+        ];
+        return isHighlight ? baseActs : [baseActs[3]];
+      }
+
+      // 2. Missed penalty ("点球❌" / "点球罚丢")
+      if (ev.type === 'penalty_miss') {
+        const outcomeLine =
+          ev.missOutcome === 'saved'
+            ? `${ev.minute}’ 点球❌！${ev.player} 推射角度略显犹豫，被 ${oppName} 门将判断准确飞身侧扑拒之门外！比分保持不变！`
+            : `${ev.minute}’ 点球罚丢！${ev.player} 主罚的点球偏出立柱，${teamName} 错失改写比分的黄金机会！`;
+
+        const fourActs = [
+          {
+            title: '站上十二码点',
+            text: `${ev.minute}’ ${ev.player} 将皮球稳稳放在点球点上，深吸一口气，全场目光聚焦于此。`,
+            badge: '点球主罚',
+            accent: 'rose',
+          },
+          {
+            title: '助跑启动',
+            text: `${ev.minute}’ 裁判一声哨响，${ev.player} 开始助跑，${oppName} 门将在门线上紧盯重心。`,
+            badge: '屏息凝神',
+            accent: 'rose',
+          },
+          {
+            title: '起脚射门瞬间',
+            text: `${ev.minute}’ ${ev.player} 摆腿击球！皮球带着旋转飞向球门方向，门将腾空而起！`,
+            badge: '飞身扑救',
+            accent: 'rose',
+          },
+          {
+            title: '点球未进',
+            text: outcomeLine,
+            badge: '点球❌',
+            accent: 'rose',
+            isGoal: false,
+          },
+        ];
+        return isHighlight ? fourActs : [{ title: '点球未进', text: outcomeLine, badge: '点球❌', accent: 'rose' }];
+      }
+
+      // 3. Own goal ("乌龙球⭕")
+      if (ev.type === 'own_goal') {
+        const finalLine = `${ev.minute}’ 乌龙球⭕！${ev.player} 解围时不慎将球碰入自家大门，${teamName}（${sideTag}）幸运收获进球！`;
+        const fourActs = [
+          {
+            title: '危险传中逼近',
+            text: `${ev.minute}’ ${teamName} 边路起球传入禁区，前点后点都有包抄球员抢点。`,
+            badge: '禁区施压',
+            accent: 'cyan',
+          },
+          {
+            title: '门前混乱解围',
+            text: `${ev.minute}’ 禁区内混战一团，${ev.player} 在重压之下仓促起脚解围。`,
+            badge: '门前险情',
+            accent: 'cyan',
+          },
+          {
+            title: '皮球折射变向',
+            text: `${ev.minute}’ 皮球发生折射改变飞行轨迹，守门员重心已被晃动，球速极快！`,
+            badge: '折射变向',
+            accent: 'cyan',
+          },
+          {
+            title: '乌龙球入网',
+            text: finalLine,
+            badge: '乌龙球⭕',
+            accent: 'cyan',
+          },
+        ];
+        return isHighlight ? fourActs : [{ title: '乌龙球入网', text: finalLine, badge: '乌龙球⭕', accent: 'cyan' }];
+      }
+
+      // 4. Red card ("红牌🟥")
+      if (ev.type === 'red_card') {
+        const redLine = `${ev.minute}’ 红牌🟥（${ev.side === 'home' ? '主' : '客'}）！${ev.player} 犯规吃到红牌被罚出场，${ev.side === 'home' ? homeName : awayName} 接下来将少一人作战！`;
+        const fourActs = [
+          {
+            title: '激烈拼抢犯规',
+            text: `${ev.minute}’ 中场对抗火药味十足，${ev.player} 的一次铲抢动作引发激烈争议。`,
+            badge: '犯规瞬间',
+            accent: 'red',
+          },
+          {
+            title: '比赛被迫中断',
+            text: `${ev.minute}’ 场上球员围拢交涉，主裁判吹停比赛并向犯规球员示意。`,
+            badge: '裁判介入',
+            accent: 'red',
+          },
+          {
+            title: '掏牌警告',
+            text: `${ev.minute}’ 主裁判神情严肃，把手伸向胸前口袋，全场气氛凝固。`,
+            badge: '准备出牌',
+            accent: 'red',
+          },
+          {
+            title: '红牌罚下',
+            text: redLine,
+            badge: '红牌🟥',
+            accent: 'red',
+          },
+        ];
+        return isHighlight ? fourActs : [{ title: '红牌罚下', text: redLine, badge: '红牌🟥', accent: 'red' }];
+      }
+
+      // 5. Scheduled No-Goal Suspense (Admin manual future minute event)
+      if (ev.type === 'scheduled_suspense') {
+        const shotType = ev.shotType || '射门';
+        const assistPrefix = ev.assister ? `${ev.assister} 送出精妙传球，` : '';
+        const endText =
+          ev.endingType === 'post'
+            ? `${ev.minute}’ ${assistPrefix}${ev.player} 精彩的${shotType}重重砸在门框上弹了出来！惊出全场一身冷汗，比分依然未能改写！`
+            : ev.endingType === 'wide'
+            ? `${ev.minute}’ ${assistPrefix}${ev.player} 抢点${shotType}稍稍偏出立柱，皮球擦着草皮滑出底线，无缘破门！`
+            : `${ev.minute}’ ${assistPrefix}${ev.player} 的${shotType}势大力沉，但被对方门将稳稳扑出/挡出，化解了这次险情！`;
+
+        return [
+          {
+            title: `${shotType}前奏·阵地推进`,
+            text: `${ev.minute}’ ${teamName} 耐心倒脚寻找空档，${assistPrefix}${ev.player} 悄然前插进入威胁区域。`,
+            badge: `悬念·${shotType}`,
+            accent: 'purple',
+          },
+          {
+            title: `${shotType}瞬间·起脚发力`,
+            text: `${ev.minute}’ 机会稍纵即逝！${ev.player} 调整步点完成${shotType}，皮球带着呼啸的风声飞向球门！`,
+            badge: `悬念·${shotType}`,
+            accent: 'purple',
+          },
+          {
+            title: `${shotType}轨迹·门将反应`,
+            text: `${ev.minute}’ 皮球直奔球门死角而去，守门员飞身移动封堵角度，看台上的呐喊声达到顶点！`,
+            badge: `悬念·${shotType}`,
+            accent: 'purple',
+          },
+          {
+            title: `${shotType}结果·差之毫厘`,
+            text: endText,
+            badge: '无进球悬念',
+            accent: 'purple',
+          },
+        ];
+      }
+
+      // 6. Save event derived from "扑救次数" (ONLY generated when Highlight Mode is ON)
+      if (ev.type === 'save_event') {
+        const keeperTeam = ev.side === 'home' ? homeName : awayName;
+        const attackerTeam = ev.side === 'home' ? awayName : homeName;
+        const saveText = `${ev.minute}’ ${attackerTeam} 组织攻势起脚打门，${keeperTeam} 门将注意力高度集中，果断将球扑出！`;
+        return [
+          {
+            title: '进攻推进',
+            text: `${ev.minute}’ ${attackerTeam} 在前场打出配合，试图撕开 ${keeperTeam} 的防线。`,
+            badge: '精华扑救',
+            accent: 'sky',
+          },
+          {
+            title: '禁区起脚',
+            text: `${ev.minute}’ 进攻球员果断起脚射门，皮球朝着球门方向飞去。`,
+            badge: '精华扑救',
+            accent: 'sky',
+          },
+          {
+            title: '门将飞身',
+            text: `${ev.minute}’ ${keeperTeam} 门将侧身舒展，双掌迎球发力。`,
+            badge: '精华扑救',
+            accent: 'sky',
+          },
+          {
+            title: '神勇扑救',
+            text: saveText,
+            badge: '扑救亮点',
+            accent: 'sky',
+          },
+        ];
+      }
+
+      // 7. Regular Goal ("goal")
+      const assistClause = ev.assister ? `（${ev.assister} 助攻）` : '';
+      const conciseGoalText = `${ev.minute}’ ${ev.scorer}进球！${assistClause} 现场球迷陷入了疯狂！`;
+      const detailedGoalText = `${ev.minute}’ 球进啦！${ev.scorer}${assistClause} 把握机会洞穿球门，${teamName}（${sideTag}）改写比分！`;
+
+      if (!isHighlight) {
+        // Standard mode: concise goal announcement without extra play-by-play fluff
+        return [
+          {
+            title: '进球得分',
+            text: conciseGoalText,
+            badge: 'GOAL',
+            accent: 'green',
+            isGoal: true,
+            scoringSide: ev.side,
+            scorer: ev.scorer,
+            assister: ev.assister,
+            teamName,
+          },
+        ];
+      }
+
+      // Highlight mode: 4-act progressive suspense sequence (2x longer per act)
+      return [
+        {
+          title: '第一幕 · 攻势酝酿',
+          text: `${ev.minute}’ ${teamName} 在中前场展开细腻传导${ev.assister ? `，${ev.assister} 拿球观察防线站位` : '，寻找撕裂防线的线路'}。`,
+          badge: '精华 1/4',
+          accent: 'green',
+        },
+        {
+          title: '第二幕 · 绝佳起脚',
+          text: `${ev.minute}’ 防线出现细微空当，${ev.scorer} 顺势起脚攻门，皮球离脚而出！`,
+          badge: '精华 2/4',
+          accent: 'green',
+        },
+        {
+          title: '第三幕 · 飞向球门',
+          text: `${ev.minute}’ 皮球疾驰飞向球门死角，门将全力扑救却已鞭长莫及，时间仿佛凝固！`,
+          badge: '精华 3/4',
+          accent: 'green',
+        },
+        {
+          title: '第四幕 · 破门得分',
+          text: detailedGoalText,
+          badge: '精华破门',
+          accent: 'green',
+          isGoal: true,
+          scoringSide: ev.side,
+          scorer: ev.scorer,
+          assister: ev.assister,
+          teamName,
+        },
+      ];
+    }
+
+    // Build combined timeline for a match including scheduled suspense & (if highlight) save highlights
+    function buildFullMatchTimeline(match) {
+      const parsed = match.parsed;
+      const combined = [...parsed.events];
+
+      // Add admin-scheduled no-goal suspense items
+      (match.scheduledSuspense || []).forEach((item) => {
+        const min = Math.min(120, Math.max(1, parseInt(item.minute, 10) || 70));
+        const selectedTypes = [];
+        if (item.shotTypes?.shot) selectedTypes.push('射门');
+        if (item.shotTypes?.header) selectedTypes.push('头球');
+        if (item.shotTypes?.volley) selectedTypes.push('抽射');
+        if (item.shotTypes?.longShot) selectedTypes.push('远射');
+
+        const chosenShotType =
+          selectedTypes.length > 0
+            ? selectedTypes[min % selectedTypes.length]
+            : ['射门', '头球', '抽射', '远射'][min % 4];
+
+        const endings = ['save', 'post', 'wide'];
+        const endingType = endings[(min + (item.player || '').length) % endings.length];
+
+        combined.push({
+          id: `suspense-${item.id}`,
+          matchId: match.id,
+          minute: min,
+          type: 'scheduled_suspense',
+          side: item.side || 'home',
+          player: (item.player || '').trim() || '前锋球员',
+          assister: (item.assister || '').trim() || null,
+          shotType: chosenShotType,
+          endingType,
+          rawText: `${min}’ ${item.player || '前锋'} ${chosenShotType}（预约无进球悬念）`,
+        });
+      });
+
+      // Only generate extra save events from "扑救次数" when Highlight Mode is enabled
+      if (match.isHighlight) {
+        const totalExtraSaves = Math.min(4, (parsed.homeSaves || 0) + (parsed.awaySaves || 0));
+        const sampleMinutes = [14, 29, 56, 76];
+        for (let i = 0; i < totalExtraSaves; i++) {
+          const saveMin = sampleMinutes[i] || 50 + i * 9;
+          const side = i % 2 === 0 ? 'home' : 'away';
+          combined.push({
+            id: `save-hl-${match.id}-${i}`,
+            matchId: match.id,
+            minute: saveMin,
+            type: 'save_event',
+            side,
+            rawText: `${saveMin}’ 门将扑救亮点`,
+          });
+        }
+      }
+
+      combined.sort((a, b) => a.minute - b.minute);
+      return combined;
+    }
+
+    // Compute live score & stats up to a given minute (or silently settled before broadcast start)
+    function computeStatsUpToMinute(events, upToMinute) {
+      let homeScore = 0;
+      let awayScore = 0;
+      let homeRedCards = 0;
+      let awayRedCards = 0;
+      const goals = [];
+      const cards = [];
+
+      events.forEach((ev) => {
+        if (ev.minute <= upToMinute) {
+          if (ev.type === 'goal' || ev.type === 'own_goal') {
+            if (ev.side === 'home') homeScore += 1;
+            else awayScore += 1;
+            goals.push(ev);
+          } else if (ev.type === 'red_card') {
+            if (ev.side === 'home') homeRedCards += 1;
+            else awayRedCards += 1;
+            cards.push(ev);
+          }
+        }
+      });
+
+      return { homeScore, awayScore, homeRedCards, awayRedCards, goals, cards };
+    }
+
+    function createMatchObject(id, rawText, options = {}) {
+      const parsed = parseMatchScript(rawText, id);
+      const broadcastMode = options.broadcastMode || 'full'; // 'full' | 'second_half' | 'custom'
+      const customStartMinute = options.customStartMinute ?? 60;
+      const startMinute =
+        broadcastMode === 'second_half'
+          ? 45
+          : broadcastMode === 'custom'
+          ? Math.max(0, Math.min(89, Number(customStartMinute) || 0))
+          : 0;
+
+      return {
+        id,
+        enabled: options.enabled ?? true,
+        isHighlight: options.isHighlight ?? false,
+        halfTimeLock: options.halfTimeLock ?? true,
+        broadcastMode,
+        customStartMinute: startMinute,
+        rawText,
+        parsed,
+        scheduledSuspense: options.scheduledSuspense || [],
+        // Runtime simulation state
+        status: 'pre_match', // 'pre_match' | 'first_half' | 'ht_break' | 'second_half' | 'full_time'
+        isRunning: false,
+        currentMinute: startMinute,
+        triggeredEventIds: [],
+        triggeredSuspenseIds: [],
+      };
+    }
+
+    const INITIAL_MATCHES = [
+      createMatchObject('match-1', SAMPLE_RAW_SCRIPT, {
+        enabled: true,
+        isHighlight: true,
+        halfTimeLock: true,
+        broadcastMode: 'full',
+        scheduledSuspense: [
+          {
+            id: 'sus-init-1',
+            minute: 73,
+            side: 'home',
+            player: '亚马尔蕉',
+            assister: '佩德里蕉',
+            shotTypes: { shot: false, header: false, volley: true, longShot: false },
+          },
+        ],
+      }),
+      createMatchObject('match-2', SAMPLE_RAW_SCRIPT_2, {
+        enabled: true,
+        isHighlight: false,
+        halfTimeLock: true,
+        broadcastMode: 'full',
+        scheduledSuspense: [],
+      }),
+    ];
+
+    // =========================================================================
+    // MAIN APPLICATION COMPONENT
+    // =========================================================================
+    function App() {
+      // Authentication & Role State
+      const [isAdminAuth, setIsAdminAuth] = useState(() => {
+        try {
+          return localStorage.getItem(STORAGE_KEYS.AUTH) === 'true';
+        } catch {
+          return false;
+        }
+      });
+      const [viewMode, setViewMode] = useState(() => {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEYS.VIEW_MODE);
+          return saved === 'director' ? 'director' : 'audience';
+        } catch {
+          return 'audience';
+        }
+      });
+      const [showLoginModal, setShowLoginModal] = useState(false);
+      const [loginEmail, setLoginEmail] = useState(ADMIN_EMAIL);
+      const [loginPassword, setLoginPassword] = useState('');
+      const [loginError, setLoginError] = useState('');
+      const [showPasswordReset, setShowPasswordReset] = useState(false);
+      const [newCustomPass, setNewCustomPass] = useState('');
+      const [passSavedMsg, setPassSavedMsg] = useState('');
+
+      // Matches & Archives State
+      const [matches, setMatches] = useState(() => {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.MATCHES);
+          if (raw) {
+            const parsedList = JSON.parse(raw);
+            if (Array.isArray(parsedList) && parsedList.length > 0) {
+              return parsedList.map((m) => ({
+                ...m,
+                parsed: parseMatchScript(m.rawText, m.id),
+              }));
+            }
+          }
+        } catch (_) {}
+        return INITIAL_MATCHES;
+      });
+
+      const [archives, setArchives] = useState(() => {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.ARCHIVES);
+          if (raw) {
+            const list = JSON.parse(raw);
+            if (Array.isArray(list) && list.length > 0) return list;
+          }
+        } catch (_) {}
+        return [
+          {
+            id: 'arc-seed-17',
+            name: '蕉甲 第17轮 · 巴萨拿坡蕉 vs 国际米蓝蕉',
+            savedAt: '预设存档',
+            matches: INITIAL_MATCHES,
+          },
+        ];
+      });
+      const [archiveNameInput, setArchiveNameInput] = useState('蕉甲 第17轮 精选存档');
+
+      // Followed matches & Navigation
+      const [followedMatchIds, setFollowedMatchIds] = useState(() => {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.FOLLOWED);
+          return raw ? JSON.parse(raw) : ['match-1'];
+        } catch {
+          return ['match-1'];
+        }
+      });
+      const [activePage, setActivePage] = useState('home'); // 'home' | 'detail'
+      const [selectedMatchId, setSelectedMatchId] = useState('match-1');
+      const [feedFilterMatchId, setFeedFilterMatchId] = useState('all');
+
+      // Clock Speed (1x = 1 match min / 60 real sec; 60x = 1 match min / 1 real sec)
+      const [speedMultiplier, setSpeedMultiplier] = useState(30);
+
+      // Commentary Stream & Active Multi-Act Choreography
+      const [feedItems, setFeedItems] = useState([]);
+      const [activeChoreography, setActiveChoreography] = useState(null);
+      const [goalCelebration, setGoalCelebration] = useState(null);
+      const [toasts, setToasts] = useState([]);
+
+      // Director Editor State
+      const [editingMatchId, setEditingMatchId] = useState('match-1');
+      const [editorRawText, setEditorRawText] = useState('');
+      const [editorHighlight, setEditorHighlight] = useState(true);
+      const [editorHalfTimeLock, setEditorHalfTimeLock] = useState(true);
+      const [editorBroadcastMode, setEditorBroadcastMode] = useState('full');
+      const [editorCustomStartMin, setEditorCustomStartMin] = useState(60);
+      const [editorEnabled, setEditorEnabled] = useState(true);
+      const [directorSavedBanner, setDirectorSavedBanner] = useState('');
+
+      // Scheduled No-Goal Suspense Form State
+      const [suspenseMatchId, setSuspenseMatchId] = useState('match-1');
+      const [suspenseMinute, setSuspenseMinute] = useState('73');
+      const [suspenseSide, setSuspenseSide] = useState('home');
+      const [suspensePlayer, setSuspensePlayer] = useState('亚马尔蕉');
+      const [suspenseAssister, setSuspenseAssister] = useState('帕尔默');
+      const [suspenseShotTypes, setSuspenseShotTypes] = useState({
+        shot: false,
+        header: false,
+        volley: true,
+        longShot: false,
+      });
+
+      // Bottom Prompt Card State
+      const [promptExpanded, setPromptExpanded] = useState(false);
+      const [copiedPrompt, setCopiedPrompt] = useState(false);
+
+      // Refs for intervals & logo triple-click
+      const logoClickTimesRef = useRef([]);
+      const choreographyQueueRef = useRef([]);
+      const isPlayingChoreoRef = useRef(false);
+      const matchesRef = useRef(matches);
+      matchesRef.current = matches;
+
+      const followedRef = useRef(followedMatchIds);
+      followedRef.current = followedMatchIds;
+
+      // Toast helper
+      const pushToast = useCallback((message, tone = 'info', soundType = 'kickoff') => {
+        const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
+        playNotificationChime(soundType);
+        setTimeout(() => {
+          setToasts((prev) => prev.filter((t) => t.id !== id));
+        }, 4800);
+      }, []);
+
+      // Persist state to localStorage
+      useEffect(() => {
+        try {
+          localStorage.setItem(STORAGE_KEYS.MATCHES, JSON.stringify(matches));
+        } catch (_) {}
+      }, [matches]);
+
+      useEffect(() => {
+        try {
+          localStorage.setItem(STORAGE_KEYS.ARCHIVES, JSON.stringify(archives));
+        } catch (_) {}
+      }, [archives]);
+
+      useEffect(() => {
+        try {
+          localStorage.setItem(STORAGE_KEYS.FOLLOWED, JSON.stringify(followedMatchIds));
+        } catch (_) {}
+      }, [followedMatchIds]);
+
+      useEffect(() => {
+        try {
+          localStorage.setItem(STORAGE_KEYS.AUTH, isAdminAuth ? 'true' : 'false');
+          localStorage.setItem(STORAGE_KEYS.VIEW_MODE, viewMode);
+        } catch (_) {}
+      }, [isAdminAuth, viewMode]);
+
+      // Sync editor form when editingMatchId changes
+      useEffect(() => {
+        const target = matches.find((m) => m.id === editingMatchId) || matches[0];
+        if (target) {
+          setEditingMatchId(target.id);
+          setEditorRawText(target.rawText);
+          setEditorHighlight(Boolean(target.isHighlight));
+          setEditorHalfTimeLock(target.halfTimeLock !== false);
+          setEditorBroadcastMode(target.broadcastMode || 'full');
+          setEditorCustomStartMin(target.customStartMinute ?? 60);
+          setEditorEnabled(Boolean(target.enabled));
+        }
+      }, [editingMatchId]);
+
+      // =======================================================================
+      // CHOREOGRAPHY PLAYER (HANDLES 4-ACT 2X HIGHLIGHT & SINGLE-STAGE STANDARD)
+      // =======================================================================
+      const drainChoreographyQueue = useCallback(() => {
+        if (isPlayingChoreoRef.current) return;
+        const nextPack = choreographyQueueRef.current.shift();
+        if (!nextPack) {
+          setActiveChoreography(null);
+          return;
+        }
+
+        isPlayingChoreoRef.current = true;
+        const { match, eventItem, stages, isHighlight } = nextPack;
+
+        // Base duration per stage: standard 1300ms; Highlight 4-act has 2x longer duration per act (2600ms)
+        const baseStepMs = isHighlight ? 2600 : 1200;
+        const stepMs = Math.max(550, Math.round(baseStepMs / Math.sqrt(speedMultiplier)));
+
+        let stageIndex = 0;
+
+        const runStage = () => {
+          const st = stages[stageIndex];
+          if (!st) {
+            isPlayingChoreoRef.current = false;
+            setActiveChoreography(null);
+            drainChoreographyQueue();
+            return;
+          }
+
+          setActiveChoreography({
+            matchId: match.id,
+            matchTitle: `${match.parsed.homeTeam} vs ${match.parsed.awayTeam}`,
+            round: match.parsed.round,
+            minute: eventItem.minute,
+            stageIndex: stageIndex + 1,
+            totalStages: stages.length,
+            isHighlight,
+            ...st,
+          });
+
+          // Append entry to live feed
+          setFeedItems((prev) => [
+            {
+              id: `${eventItem.id}-stage-${stageIndex}-${Date.now()}`,
+              matchId: match.id,
+              matchTitle: `${match.parsed.homeTeam} vs ${match.parsed.awayTeam}`,
+              round: match.parsed.round,
+              minute: eventItem.minute,
+              title: st.title,
+              text: st.text,
+              badge: st.badge,
+              accent: st.accent,
+              isHighlight,
+              timestamp: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+            },
+            ...prev,
+          ]);
+
+          // Trigger GOAL celebration banner on valid goal reveal
+          if (st.isGoal) {
+            setGoalCelebration({
+              id: Date.now(),
+              teamName: st.teamName,
+              scorer: st.scorer,
+              assister: st.assister,
+              minute: eventItem.minute,
+              round: match.parsed.round,
+            });
+            playNotificationChime('goal');
+            setTimeout(() => {
+              setGoalCelebration(null);
+            }, 3400);
+          }
+
+          stageIndex += 1;
+          if (stageIndex < stages.length) {
+            setTimeout(runStage, stepMs);
+          } else {
+            setTimeout(() => {
+              isPlayingChoreoRef.current = false;
+              setActiveChoreography(null);
+              drainChoreographyQueue();
+            }, Math.min(900, stepMs * 0.6));
+          }
+        };
+
+        runStage();
+      }, [speedMultiplier]);
+
+      const enqueueMatchEventsForMinute = useCallback(
+        (match, minute) => {
+          const timeline = buildFullMatchTimeline(match);
+          const dueEvents = timeline.filter(
+            (ev) => ev.minute <= minute && !match.triggeredEventIds.includes(ev.id)
+          );
+
+          if (dueEvents.length === 0) return [];
+
+          const newlyTriggeredIds = dueEvents.map((e) => e.id);
+          dueEvents.forEach((ev) => {
+            const stages = buildCommentaryStagesForEvent(ev, match, Boolean(match.isHighlight));
+            choreographyQueueRef.current.push({
+              match,
+              eventItem: ev,
+              stages,
+              isHighlight: Boolean(match.isHighlight),
+            });
+          });
+
+          setTimeout(() => drainChoreographyQueue(), 30);
+          return newlyTriggeredIds;
+        },
+        [drainChoreographyQueue]
+      );
+
+      // =======================================================================
+      // MATCH CLOCK TICKER ENGINE (1x = 1 min / 60s; 60x = 1 min / 1s)
+      // =======================================================================
+      useEffect(() => {
+        // Interval duration in ms for 1 match minute:
+        // At 60x: 60,000 / 60 = 1000ms (1 second = 1 minute)
+        // At 1x:  60,000 / 1  = 60000ms (60 seconds = 1 minute real-time)
+        const tickMs = Math.max(120, Math.round(60000 / speedMultiplier));
+
+        const timer = setInterval(() => {
+          setMatches((prevMatches) => {
+            let changed = false;
+
+            const nextMatches = prevMatches.map((m) => {
+              if (!m.enabled || !m.isRunning) return m;
+              if (m.status === 'full_time' || m.status === 'ht_break') return m;
+
+              changed = true;
+              const nextMin = m.currentMinute + 1;
+
+              // Check 45' Half-Time Lock (enabled by default)
+              if (m.halfTimeLock && m.status === 'first_half' && nextMin >= 45) {
+                const triggeredAt45 = enqueueMatchEventsForMinute({ ...m, currentMinute: 45 }, 45);
+                pushToast(
+                  `⏸️ ${m.parsed.homeTeam} vs ${m.parsed.awayTeam} 到达 45’ 中场休息，已锁定计时，请管理员点击“开始下半场直播”`,
+                  'amber',
+                  'kickoff'
+                );
+                return {
+                  ...m,
+                  currentMinute: 45,
+                  status: 'ht_break',
+                  isRunning: false,
+                  triggeredEventIds: [...m.triggeredEventIds, ...triggeredAt45],
+                };
+              }
+
+              // Check 90' Full Time
+              if (nextMin >= 90) {
+                const triggeredAt90 = enqueueMatchEventsForMinute({ ...m, currentMinute: 90 }, 90);
+                setFeedItems((prev) => [
+                  {
+                    id: `ft-${m.id}-${Date.now()}`,
+                    matchId: m.id,
+                    matchTitle: `${m.parsed.homeTeam} vs ${m.parsed.awayTeam}`,
+                    round: m.parsed.round,
+                    minute: 90,
+                    title: '全场比赛结束',
+                    text: `90’ 主裁判吹响全场比赛结束哨音！${m.parsed.homeTeam} vs ${m.parsed.awayTeam} 常规时间战罢。`,
+                    badge: '完场 FT',
+                    accent: 'slate',
+                    timestamp: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+                  },
+                  ...prev,
+                ]);
+                return {
+                  ...m,
+                  currentMinute: 90,
+                  status: 'full_time',
+                  isRunning: false,
+                  triggeredEventIds: [...m.triggeredEventIds, ...triggeredAt90],
+                };
+              }
+
+              const triggeredNow = enqueueMatchEventsForMinute({ ...m, currentMinute: nextMin }, nextMin);
+              return {
+                ...m,
+                currentMinute: nextMin,
+                triggeredEventIds: [...m.triggeredEventIds, ...triggeredNow],
+              };
+            });
+
+            return changed ? nextMatches : prevMatches;
+          });
+        }, tickMs);
+
+        return () => clearInterval(timer);
+      }, [speedMultiplier, enqueueMatchEventsForMinute, pushToast]);
+
+      // =======================================================================
+      // MATCH CONTROL ACTIONS (START 1ST HALF, START 2ND HALF, PAUSE, RESUME)
+      // =======================================================================
+      const handleStartFirstHalf = (matchId) => {
+        setMatches((prev) =>
+          prev.map((m) => {
+            if (m.id !== matchId) return m;
+            const startMin =
+              m.broadcastMode === 'second_half'
+                ? 45
+                : m.broadcastMode === 'custom'
+                ? Math.max(0, Math.min(89, Number(m.customStartMinute) || 0))
+                : 0;
+
+            // Silently settle events strictly before startMin so earlier play-by-play is not spoiled
+            const preSettledIds = m.parsed.events
+              .filter((ev) => ev.minute < startMin)
+              .map((ev) => ev.id);
+
+            const nextStatus = startMin >= 45 ? 'second_half' : 'first_half';
+            const halfLabel = nextStatus === 'second_half' ? '下半场' : '上半场';
+
+            if (followedRef.current.includes(m.id)) {
+              pushToast(
+                `🔔 关注提醒：${m.parsed.homeTeam} vs ${m.parsed.awayTeam} ${halfLabel}（${startMin}’）正式开球！`,
+                'green',
+                'kickoff'
+              );
+            }
+
+            setFeedItems((fPrev) => [
+              {
+                id: `ko-${m.id}-${Date.now()}`,
+                matchId: m.id,
+                matchTitle: `${m.parsed.homeTeam} vs ${m.parsed.awayTeam}`,
+                round: m.parsed.round,
+                minute: startMin,
+                title: `${halfLabel}开球`,
+                text:
+                  startMin > 0
+                    ? `${startMin}’ 直播信号接入（${m.broadcastMode === 'second_half' ? '只解说下半场 45\'-90\'' : `自定义 ${startMin}' 起播`}），此前赛果已静默结算。`
+                    : `0’ 随着主裁判一声哨响，${m.parsed.homeTeam} 对阵 ${m.parsed.awayTeam} 上半场正式开球！`,
+                badge: `开球 ${startMin}’`,
+                accent: 'green',
+                timestamp: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+              },
+              ...fPrev,
+            ]);
+
+            const immediateIds = enqueueMatchEventsForMinute(
+              { ...m, currentMinute: startMin, triggeredEventIds: preSettledIds },
+              startMin
+            );
+
+            return {
+              ...m,
+              enabled: true,
+              currentMinute: startMin,
+              status: nextStatus,
+              isRunning: true,
+              triggeredEventIds: [...preSettledIds, ...immediateIds],
+            };
+          })
+        );
+      };
+
+      const handleStartSecondHalf = (matchId) => {
+        setMatches((prev) =>
+          prev.map((m) => {
+            if (m.id !== matchId) return m;
+            const nextMin = Math.max(46, m.currentMinute + 1);
+
+            if (followedRef.current.includes(m.id)) {
+              pushToast(
+                `🔔 关注提醒：${m.parsed.homeTeam} vs ${m.parsed.awayTeam} 下半场正式开球！`,
+                'green',
+                'kickoff'
+              );
+            }
+
+            setFeedItems((fPrev) => [
+              {
+                id: `h2-${m.id}-${Date.now()}`,
+                matchId: m.id,
+                matchTitle: `${m.parsed.homeTeam} vs ${m.parsed.awayTeam}`,
+                round: m.parsed.round,
+                minute: nextMin,
+                title: '下半场开始',
+                text: `${nextMin}’ 中场休息结束，管理员已开启下半场直播，双方易边再战！`,
+                badge: '下半场',
+                accent: 'green',
+                timestamp: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+              },
+              ...fPrev,
+            ]);
+
+            const triggeredAt46 = enqueueMatchEventsForMinute({ ...m, currentMinute: nextMin }, nextMin);
+
+            return {
+              ...m,
+              status: 'second_half',
+              currentMinute: nextMin,
+              isRunning: true,
+              triggeredEventIds: [...m.triggeredEventIds, ...triggeredAt46],
+            };
+          })
+        );
+      };
+
+      const handleTogglePause = (matchId) => {
+        setMatches((prev) =>
+          prev.map((m) => {
+            if (m.id !== matchId) return m;
+            if (m.status === 'full_time' || m.status === 'ht_break') return m;
+            return { ...m, isRunning: !m.isRunning };
+          })
+        );
+      };
+
+      const handleResetMatch = (matchId) => {
+        choreographyQueueRef.current = choreographyQueueRef.current.filter(
+          (item) => item.match.id !== matchId
+        );
+        setMatches((prev) =>
+          prev.map((m) => {
+            if (m.id !== matchId) return m;
+            const startMin =
+              m.broadcastMode === 'second_half'
+                ? 45
+                : m.broadcastMode === 'custom'
+                ? Math.max(0, Math.min(89, Number(m.customStartMinute) || 0))
+                : 0;
+            return {
+              ...m,
+              status: 'pre_match',
+              isRunning: false,
+              currentMinute: startMin,
+              triggeredEventIds: [],
+            };
+          })
+        );
+        setFeedItems((prev) => prev.filter((item) => item.matchId !== matchId));
+      };
+
+      // =======================================================================
+      // ADMIN LOGIN & PASSWORD MANAGEMENT
+      // =======================================================================
+      const handleLogoTripleClick = () => {
+        const now = Date.now();
+        const recent = [...logoClickTimesRef.current, now].filter((t) => now - t < 1100);
+        logoClickTimesRef.current = recent;
+        if (recent.length >= 3) {
+          logoClickTimesRef.current = [];
+          if (!isAdminAuth) {
+            setShowLoginModal(true);
+          } else {
+            setViewMode((prev) => (prev === 'director' ? 'audience' : 'director'));
+          }
+        }
+      };
+
+      const verifyAdminLogin = (e) => {
+        e.preventDefault();
+        setLoginError('');
+        const normalizedEmail = loginEmail.trim().toLowerCase();
+        if (normalizedEmail !== ADMIN_EMAIL) {
+          setLoginError(`仅允许管理员邮箱 ${ADMIN_EMAIL} 登录，普通玩家无需登录即可观赛`);
+          return;
+        }
+
+        let storedHash = null;
+        try {
+          storedHash = localStorage.getItem(STORAGE_KEYS.PASS_HASH);
+        } catch (_) {}
+
+        const validHash = storedHash || simpleHash(DEFAULT_ADMIN_PASS);
+        if (simpleHash(loginPassword) !== validHash) {
+          setLoginError(`密码错误（默认初始密码为 ${DEFAULT_ADMIN_PASS}）`);
+          return;
+        }
+
+        setIsAdminAuth(true);
+        setViewMode('director');
+        setLoginPassword('');
+        setShowLoginModal(false);
+        pushToast('🛡️ 管理员身份验证成功，已进入导播后台', 'green', 'kickoff');
+      };
+
+      const handleUpdateAdminPassword = (e) => {
+        e.preventDefault();
+        if (newCustomPass.trim().length < 4) {
+          setPassSavedMsg('密码至少 4 位字符');
+          return;
+        }
+        try {
+          localStorage.setItem(STORAGE_KEYS.PASS_HASH, simpleHash(newCustomPass.trim()));
+          setPassSavedMsg('新管理员密码已保存至本地浏览器');
+          setNewCustomPass('');
+        } catch {
+          setPassSavedMsg('保存失败');
+        }
+      };
+
+      const handleLogoutAdmin = () => {
+        setIsAdminAuth(false);
+        setViewMode('audience');
+        setShowLoginModal(false);
+        pushToast('已退出管理员登录，恢复玩家免登录观赛模式', 'info', 'kickoff');
+      };
+
+      // =======================================================================
+      // DIRECTOR CONSOLE: SAVE MATCH, ADD MATCH, SCHEDULE SUSPENSE, ARCHIVES
+      // =======================================================================
+      const handleSaveMatchConfig = () => {
+        setMatches((prev) =>
+          prev.map((m) => {
+            if (m.id !== editingMatchId) return m;
+            const parsed = parseMatchScript(editorRawText, m.id);
+            const startMin =
+              editorBroadcastMode === 'second_half'
+                ? 45
+                : editorBroadcastMode === 'custom'
+                ? Math.max(0, Math.min(89, Number(editorCustomStartMin) || 0))
+                : 0;
+
+            return {
+              ...m,
+              enabled: editorEnabled,
+              isHighlight: editorHighlight,
+              halfTimeLock: editorHalfTimeLock,
+              broadcastMode: editorBroadcastMode,
+              customStartMinute: startMin,
+              rawText: editorRawText,
+              parsed,
+              currentMinute: m.status === 'pre_match' ? startMin : m.currentMinute,
+            };
+          })
+        );
+        setDirectorSavedBanner('赛果剧本与播控参数已保存（前台观众模式下仍严格防剧透）');
+        setTimeout(() => setDirectorSavedBanner(''), 3200);
+      };
+
+      const handleAddNewMatch = () => {
+        const newId = `match-${Date.now()}`;
+        const template = `蕉甲 第17轮
+热刺蕉 2-2 阿森纳蕉
+19’ 孙兴慜 （主）
+38’ 萨卡 助攻厄德高
+74’ 麦迪逊 点球❌
+82’ 哈弗茨 （客）
+
+扑救次数
+3-4
+
+**比赛结束**`;
+        const created = createMatchObject(newId, template, {
+          enabled: true,
+          isHighlight: false,
+          halfTimeLock: true,
+          broadcastMode: 'full',
+        });
+        setMatches((prev) => [...prev, created]);
+        setEditingMatchId(newId);
+        setSuspenseMatchId(newId);
+      };
+
+      const handleAddScheduledSuspense = (e) => {
+        e.preventDefault();
+        const minVal = Math.min(90, Math.max(1, parseInt(suspenseMinute, 10) || 73));
+        const newItem = {
+          id: `sus-${Date.now()}`,
+          minute: minVal,
+          side: suspenseSide,
+          player: suspensePlayer.trim() || '进攻球员',
+          assister: suspenseAssister.trim() || '',
+          shotTypes: { ...suspenseShotTypes },
+        };
+
+        setMatches((prev) =>
+          prev.map((m) => {
+            if (m.id !== suspenseMatchId) return m;
+            const updatedSuspense = [...(m.scheduledSuspense || []), newItem].sort(
+              (a, b) => a.minute - b.minute
+            );
+            // If match clock has already reached or passed this minute while running, trigger immediately
+            const updated = { ...m, scheduledSuspense: updatedSuspense };
+            if (m.status !== 'pre_match' && m.currentMinute >= minVal) {
+              const newly = enqueueMatchEventsForMinute(updated, m.currentMinute);
+              updated.triggeredEventIds = [...m.triggeredEventIds, ...newly];
+            }
+            return updated;
+          })
+        );
+
+        pushToast(`⏱️ 已添加 ${minVal}’ 定时无进球悬念解说（${suspensePlayer.trim() || '进攻球员'}）`, 'info', 'kickoff');
+      };
+
+      const handleRemoveScheduledSuspense = (matchId, suspenseId) => {
+        setMatches((prev) =>
+          prev.map((m) => {
+            if (m.id !== matchId) return m;
+            return {
+              ...m,
+              scheduledSuspense: (m.scheduledSuspense || []).filter((s) => s.id !== suspenseId),
+            };
+          })
+        );
+      };
+
+      // LocalStorage Save Library operations
+      const handleSaveArchive = () => {
+        const cleanName = archiveNameInput.trim() || `蕉甲存档 ${new Date().toLocaleTimeString('zh-CN')}`;
+        const snapshot = matches.map((m) => ({
+          ...m,
+          isRunning: false,
+          status: 'pre_match',
+          currentMinute:
+            m.broadcastMode === 'second_half'
+              ? 45
+              : m.broadcastMode === 'custom'
+              ? m.customStartMinute || 0
+              : 0,
+          triggeredEventIds: [],
+        }));
+        const entry = {
+          id: `arc-${Date.now()}`,
+          name: cleanName,
+          savedAt: new Date().toLocaleString('zh-CN', { hour12: false }),
+          matches: snapshot,
+        };
+        setArchives((prev) => [entry, ...prev]);
+        pushToast(`💾 已保存本地存档：“${cleanName}”`, 'green', 'kickoff');
+      };
+
+      const handleLoadArchive = (archive) => {
+        const restored = (archive.matches || []).map((m) => ({
+          ...m,
+          parsed: parseMatchScript(m.rawText, m.id),
+          isRunning: false,
+        }));
+        setMatches(restored);
+        if (restored[0]) {
+          setEditingMatchId(restored[0].id);
+          setSuspenseMatchId(restored[0].id);
+        }
+        setFeedItems([]);
+        choreographyQueueRef.current = [];
+        isPlayingChoreoRef.current = false;
+        setActiveChoreography(null);
+        pushToast(`📂 已加载存档：“${archive.name}”`, 'green', 'kickoff');
+      };
+
+      const handleDeleteArchive = (archiveId) => {
+        setArchives((prev) => prev.filter((a) => a.id !== archiveId));
+      };
+
+      // Toggle match follow notification
+      const toggleFollowMatch = (matchId, e) => {
+        if (e) e.stopPropagation();
+        setFollowedMatchIds((prev) => {
+          const exists = prev.includes(matchId);
+          const next = exists ? prev.filter((id) => id !== matchId) : [...prev, matchId];
+          const target = matches.find((m) => m.id === matchId);
+          if (target) {
+            pushToast(
+              exists
+                ? `已取消关注 ${target.parsed.homeTeam} vs ${target.parsed.awayTeam}`
+                : `🔔 已关注 ${target.parsed.homeTeam} vs ${target.parsed.awayTeam}，开球将收到通知`,
+              'info',
+              'kickoff'
+            );
+          }
+          return next;
+        });
+      };
+
+      // Copy bottom prompt card
+      const handleCopyPrompt = async () => {
+        try {
+          await navigator.clipboard.writeText(CONCISE_PROMPT_TEXT);
+          setCopiedPrompt(true);
+          setTimeout(() => setCopiedPrompt(false), 2200);
+        } catch {
+          setCopiedPrompt(true);
+          setTimeout(() => setCopiedPrompt(false), 2200);
+        }
+      };
+
+      // =======================================================================
+      // DERIVED DATA (STRICTLY SPOILER-SAFE IN AUDIENCE MODE)
+      // =======================================================================
+      const enabledMatches = useMemo(() => matches.filter((m) => m.enabled), [matches]);
+      const isDirectorActive = isAdminAuth && viewMode === 'director';
+
+      const getMatchLiveSnapshot = useCallback((match) => {
+        // Before kickoff, score is 0-0 (or settled prior to custom start minute once started)
+        const effectiveMinute = match.status === 'pre_match' ? -1 : match.currentMinute;
+        const stats = computeStatsUpToMinute(match.parsed.events, effectiveMinute);
+        const statusTextMap = {
+          pre_match: '未开球',
+          first_half: '上半场',
+          ht_break: '中场休息',
+          second_half: '下半场',
+          full_time: '已完场',
+        };
+        return {
+          ...stats,
+          statusLabel: statusTextMap[match.status] || '未开球',
+        };
+      }, []);
+
+      const filteredFeedItems = useMemo(() => {
+        const visibleMatchIds = new Set(enabledMatches.map((m) => m.id));
+        return feedItems.filter((item) => {
+          if (!visibleMatchIds.has(item.matchId)) return false;
+          if (activePage === 'detail') return item.matchId === selectedMatchId;
+          if (feedFilterMatchId !== 'all') return item.matchId === feedFilterMatchId;
+          return true;
+        });
+      }, [feedItems, enabledMatches, activePage, selectedMatchId, feedFilterMatchId]);
+
+      const selectedDetailMatch = useMemo(
+        () => matches.find((m) => m.id === selectedMatchId) || enabledMatches[0] || matches[0],
+        [matches, selectedMatchId, enabledMatches]
+      );
+
+      // =======================================================================
+      // RENDER
+      // =======================================================================
+      return (
+        <div className="min-h-screen flex flex-col bg-[#0B0F17] text-gray-100">
+          {/* TOAST NOTIFICATIONS */}
+          <div className="fixed top-16 right-4 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none">
+            {toasts.map((t) => (
+              <div
+                key={t.id}
+                className={`pointer-events-auto animate-slide-in-right rounded-xl border px-4 py-3 text-sm shadow-2xl backdrop-blur-md ${
+                  t.tone === 'green'
+                    ? 'bg-[#151C2C]/95 border-[#00E701]/50 text-white'
+                    : t.tone === 'amber'
+                    ? 'bg-[#1C1917]/95 border-amber-400/50 text-amber-100'
+                    : 'bg-[#151C2C]/95 border-slate-700 text-gray-100'
+                }`}
+              >
+                {t.message}
+              </div>
+            ))}
+          </div>
+
+          {/* FULL-SCREEN GOAL CELEBRATION OVERLAY */}
+          {goalCelebration && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm px-4 pointer-events-none">
+              <div className="animate-goal-pop max-w-lg w-full rounded-3xl border-2 border-[#00E701] bg-gradient-to-br from-[#151C2C] via-[#112419] to-[#0B0F17] p-7 text-center shadow-[0_0_60px_rgba(0,231,1,0.35)]">
+                <div className="inline-flex items-center gap-2 rounded-full bg-[#00E701]/20 border border-[#00E701]/40 px-4 py-1 text-xs font-extrabold tracking-widest text-[#00E701] uppercase mb-3">
+                  <span>⚽ GOAL CELEBRATION</span>
+                  <span>·</span>
+                  <span>{goalCelebration.minute}’</span>
+                </div>
+                <div className="text-4xl sm:text-5xl font-black tracking-tight text-white mb-2">
+                  {goalCelebration.teamName}
+                </div>
+                <div className="text-lg font-bold text-[#00E701] mb-1">
+                  进球球员：{goalCelebration.scorer}
+                </div>
+                {goalCelebration.assister && (
+                  <div className="text-sm text-gray-300">
+                    助攻球员：{goalCelebration.assister}
+                  </div>
+                )}
+                <div className="mt-4 text-xs text-gray-400">{goalCelebration.round}</div>
+              </div>
+            </div>
+          )}
+
+          {/* TOP HEADER BAR */}
+          <header className="sticky top-0 z-40 border-b border-slate-800/90 bg-[#0B0F17]/90 backdrop-blur-md">
+            <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
+              {/* Studio Brand Logo (Triple-click triggers Admin Login / Director Toggle) */}
+              <button
+                type="button"
+                onClick={handleLogoTripleClick}
+                title="点击切换主页；连续点击 3 次可呼出管理员登录/导播台"
+                className="flex items-center gap-3 text-left group focus:outline-none"
+              >
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#00E701]/25 to-[#151C2C] border border-[#00E701]/40 flex items-center justify-center shadow-inner">
+                  <span className="text-xl">⚽</span>
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-black text-base sm:text-lg tracking-tight text-white group-hover:text-[#00E701] transition-colors">
+                      蕉甲 LIVE
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#00E701]/15 border border-[#00E701]/35 px-2 py-0.5 text-[11px] font-bold text-[#00E701]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#00E701] animate-pulse-fast" />
+                      实时解说
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-gray-400 hidden sm:block">
+                    {isAdminAuth
+                      ? isDirectorActive
+                        ? '导播后台模式 · 剧本与时间轴已解锁'
+                        : '观众预览模式 · 正在查看无剧透前台'
+                      : '玩家免登录观赛模式 · 连续点击徽标3次可管理员登录'}
+                  </p>
+                </div>
+              </button>
+
+              {/* Center Navigation Pills */}
+              <nav className="flex items-center gap-1.5 bg-[#151C2C] p-1 rounded-xl border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setActivePage('home')}
+                  className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                    activePage === 'home'
+                      ? 'bg-[#00E701] text-[#0B0F17] shadow-sm'
+                      : 'text-gray-300 hover:text-white'
+                  }`}
+                >
+                  全部比赛主页
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActivePage('detail')}
+                  className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                    activePage === 'detail'
+                      ? 'bg-[#00E701] text-[#0B0F17] shadow-sm'
+                      : 'text-gray-300 hover:text-white'
+                  }`}
+                >
+                  单场解说详情
+                </button>
+              </nav>
+
+              {/* Right Controls: Role Switcher & Discreet Lock Icon */}
+              <div className="flex items-center gap-2">
+                {isAdminAuth && (
+                  <button
+                    type="button"
+                    onClick={() => setViewMode((v) => (v === 'director' ? 'audience' : 'director'))}
+                    className={`hidden md:inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold border transition-all ${
+                      isDirectorActive
+                        ? 'bg-amber-500/15 border-amber-400/50 text-amber-300 hover:bg-amber-500/25'
+                        : 'bg-[#00E701]/15 border-[#00E701]/40 text-[#00E701] hover:bg-[#00E701]/25'
+                    }`}
+                  >
+                    <span>{isDirectorActive ? '🎛️ 切至观众视角' : '🎬 切至导播后台'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowLoginModal(true)}
+                  aria-label="管理员登录与权限管理"
+                  title={isAdminAuth ? `已登录: ${ADMIN_EMAIL}` : '管理员登录入口'}
+                  className={`p-2.5 rounded-xl border transition-all ${
+                    isAdminAuth
+                      ? 'bg-[#151C2C] border-[#00E701]/50 text-[#00E701] hover:bg-[#1C263B]'
+                      : 'bg-[#151C2C]/80 border-slate-800 text-slate-400 hover:text-white hover:border-slate-600'
+                  }`}
+                >
+                  {isAdminAuth ? (
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
+                    </svg>
+                  ) : (
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                    </svg>
+                  )}
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* TOP LIVE SCORE TICKER BAR (ALL ENABLED MATCHES) */}
+          <section className="border-b border-slate-800/80 bg-[#101624]/90">
+            <div className="max-w-7xl mx-auto px-3 sm:px-6 py-3">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-gray-300">
+                  <span className="text-[#00E701]">●</span>
+                  <span>实时比分小窗（已勾选开播 {enabledMatches.length} 场）</span>
+                </div>
+                <span className="text-[11px] text-gray-400">
+                  点击卡片查看单场解说 · 点击 🔔 订阅开球通知
+                </span>
+              </div>
+
+              {enabledMatches.length === 0 ? (
+                <div className="rounded-xl bg-[#151C2C] border border-slate-800 p-4 text-center text-sm text-gray-400">
+                  当前暂无勾选开播的比赛，管理员可在导播后台勾选比赛。
+                </div>
+              ) : (
+                <div className="flex gap-3 overflow-x-auto pb-1">
+                  {enabledMatches.map((m) => {
+                    const snap = getMatchLiveSnapshot(m);
+                    const isFollowed = followedMatchIds.includes(m.id);
+                    const isSelected = selectedMatchId === m.id && activePage === 'detail';
+
+                    return (
+                      <div
+                        key={m.id}
+                        onClick={() => {
+                          setSelectedMatchId(m.id);
+                          setActivePage('detail');
+                        }}
+                        className={`min-w-[275px] sm:min-w-[310px] shrink-0 cursor-pointer rounded-2xl border p-3.5 transition-all ${
+                          isSelected
+                            ? 'bg-[#1C263B] border-[#00E701] shadow-[0_0_20px_rgba(0,231,1,0.12)]'
+                            : 'bg-[#151C2C] border-slate-800 hover:border-slate-600'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px] mb-2">
+                          <span className="text-gray-400 font-medium truncate">{m.parsed.round}</span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-bold ${
+                                m.isRunning
+                                  ? 'bg-[#00E701]/15 text-[#00E701]'
+                                  : m.status === 'ht_break'
+                                  ? 'bg-amber-500/20 text-amber-300'
+                                  : 'bg-slate-800 text-gray-300'
+                              }`}
+                            >
+                              {snap.statusLabel} {m.status !== 'pre_match' ? `${m.currentMinute}’` : ''}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => toggleFollowMatch(m.id, e)}
+                              title={isFollowed ? '已关注比赛开球提醒' : '关注比赛开球提醒'}
+                              className={`p-1 rounded-lg border transition-colors ${
+                                isFollowed
+                                  ? 'bg-[#00E701]/15 border-[#00E701]/40 text-[#00E701]'
+                                  : 'bg-[#0B0F17]/60 border-slate-700 text-gray-400 hover:text-white'
+                              }`}
+                            >
+                              🔔
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex-1 min-w-0">
+                            <div className="font-bold text-sm text-white truncate">
+                              {m.parsed.homeTeam} <span className="text-[10px] text-gray-400 font-normal">(主)</span>
+                            </div>
+                            <div className="font-bold text-sm text-white truncate mt-1">
+                              {m.parsed.awayTeam} <span className="text-[10px] text-gray-400 font-normal">(客)</span>
+                            </div>
+                          </div>
+
+                          <div className="font-mono text-2xl font-black text-white bg-[#0B0F17] px-3 py-1.5 rounded-xl border border-slate-800 flex flex-col items-center leading-tight">
+                            <span className={snap.homeScore > snap.awayScore ? 'text-[#00E701]' : ''}>
+                              {snap.homeScore}
+                            </span>
+                            <span className={snap.awayScore > snap.homeScore ? 'text-[#00E701]' : ''}>
+                              {snap.awayScore}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* MAIN CONTENT CONTAINER */}
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-6 space-y-6">
+            {/* ACTIVE MULTI-ACT CHOREOGRAPHY BANNER */}
+            {activeChoreography && (
+              <div className="rounded-2xl border border-[#00E701]/50 bg-gradient-to-r from-[#151C2C] via-[#172238] to-[#151C2C] p-4 sm:p-5 shadow-lg">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-[#00E701] text-[#0B0F17]">
+                      {activeChoreography.badge}
+                    </span>
+                    <span className="text-xs font-semibold text-gray-300">
+                      {activeChoreography.matchTitle} · {activeChoreography.minute}’
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-gray-400">
+                    <span>
+                      第 {activeChoreography.stageIndex} / {activeChoreography.totalStages} 幕
+                    </span>
+                    {activeChoreography.isHighlight && (
+                      <span className="text-[#00E701] font-semibold">· 精华 2x 悬念拉长</span>
+                    )}
+                  </div>
+                </div>
+                <div className="text-sm font-bold text-white mb-1">{activeChoreography.title}</div>
+                <p className="text-sm sm:text-base text-gray-200 leading-relaxed">
+                  {activeChoreography.text}
+                </p>
+              </div>
+            )}
+
+            {/* PAGE 1: HOME COMBINED VIEW */}
+            {activePage === 'home' && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* Left 7 Cols: Live Commentary Feed */}
+                <div className="lg:col-span-7 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 bg-[#151C2C] border border-slate-800 rounded-2xl p-4">
+                    <div>
+                      <h1 className="text-lg font-extrabold text-white">全部比赛实时解说流</h1>
+                      <p className="text-xs text-gray-400">
+                        同步播报已勾选比赛的进球、点球、红牌及悬念动态
+                      </p>
+                    </div>
+                    <select
+                      value={feedFilterMatchId}
+                      onChange={(e) => setFeedFilterMatchId(e.target.value)}
+                      className="bg-[#0B0F17] border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-gray-200 focus:outline-none focus:border-[#00E701]"
+                    >
+                      <option value="all">全部已开播比赛</option>
+                      {enabledMatches.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.parsed.homeTeam} vs {m.parsed.awayTeam}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {filteredFeedItems.length === 0 ? (
+                    <div className="rounded-2xl bg-[#151C2C] border border-slate-800 p-10 text-center space-y-2">
+                      <div className="text-3xl">🎙️</div>
+                      <div className="text-base font-bold text-white">暂无已发生的解说动态</div>
+                      <p className="text-xs text-gray-400 max-w-md mx-auto">
+                        {isAdminAuth
+                          ? '在下方导播控制台点击“开始上半场”或调整倍速，比赛时钟推进后将实时生成解说。'
+                          : '比赛尚未开球或暂无事件发生，关注心仪比赛（🔔）即可在开球时收到提醒。'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {filteredFeedItems.map((item) => (
+                        <article
+                          key={item.id}
+                          className={`rounded-2xl border p-4 transition-all ${
+                            item.accent === 'green'
+                              ? 'bg-[#151C2C] border-[#00E701]/35'
+                              : item.accent === 'amber'
+                              ? 'bg-[#151C2C] border-amber-500/35'
+                              : item.accent === 'red' || item.accent === 'rose'
+                              ? 'bg-[#151C2C] border-rose-500/35'
+                              : 'bg-[#151C2C] border-slate-800'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-xs font-extrabold px-2 py-0.5 rounded-md bg-[#0B0F17] text-[#00E701] border border-slate-800">
+                                {item.minute}’
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedMatchId(item.matchId);
+                                  setActivePage('detail');
+                                }}
+                                className="text-xs font-bold text-gray-200 hover:text-[#00E701] transition-colors"
+                              >
+                                {item.matchTitle}
+                              </button>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#0B0F17] text-gray-300 border border-slate-800">
+                                {item.badge}
+                              </span>
+                              <span className="text-[11px] text-gray-500 font-mono">{item.timestamp}</span>
+                            </div>
+                          </div>
+                          <div className="text-xs font-bold text-gray-400 mb-1">{item.title}</div>
+                          <p className="text-sm text-gray-100 leading-relaxed">{item.text}</p>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Right 5 Cols: Match Cards & Quick Follow */}
+                <div className="lg:col-span-5 space-y-4">
+                  <div className="bg-[#151C2C] border border-slate-800 rounded-2xl p-4">
+                    <h2 className="text-base font-extrabold text-white mb-1">赛程中心与开球订阅</h2>
+                    <p className="text-xs text-gray-400 mb-4">
+                      点击任意比赛进入单场深度解说，点击 🔔 接收开球通知
+                    </p>
+
+                    <div className="space-y-3">
+                      {enabledMatches.map((m) => {
+                        const snap = getMatchLiveSnapshot(m);
+                        const isFollowed = followedMatchIds.includes(m.id);
+
+                        return (
+                          <div
+                            key={m.id}
+                            onClick={() => {
+                              setSelectedMatchId(m.id);
+                              setActivePage('detail');
+                            }}
+                            className="cursor-pointer rounded-2xl bg-[#0B0F17]/90 border border-slate-800 hover:border-[#00E701]/50 p-4 transition-all"
+                          >
+                            <div className="flex items-center justify-between text-xs text-gray-400 mb-2.5">
+                              <span>{m.parsed.round}</span>
+                              <div className="flex items-center gap-2">
+                                <span className="font-semibold text-[#00E701]">
+                                  {snap.statusLabel} · {m.currentMinute}’
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => toggleFollowMatch(m.id, e)}
+                                  className={`px-2 py-0.5 rounded-lg text-xs border ${
+                                    isFollowed
+                                      ? 'bg-[#00E701]/15 border-[#00E701]/40 text-[#00E701]'
+                                      : 'bg-[#151C2C] border-slate-700 text-gray-400'
+                                  }`}
+                                >
+                                  {isFollowed ? '🔔 已关注' : '🔔 关注'}
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="font-extrabold text-sm sm:text-base text-white truncate">
+                                {m.parsed.homeTeam}
+                              </span>
+                              <span className="font-mono text-xl font-black px-3 py-1 rounded-xl bg-[#151C2C] border border-slate-800 text-[#00E701]">
+                                {snap.homeScore} - {snap.awayScore}
+                              </span>
+                              <span className="font-extrabold text-sm sm:text-base text-white truncate text-right">
+                                {m.parsed.awayTeam}
+                              </span>
+                            </div>
+
+                            <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-gray-400">
+                              <span>
+                                红牌: 主 {snap.homeRedCards} - 客 {snap.awayRedCards}
+                              </span>
+                              <span className="text-[#00E701] font-semibold">查看单场详情 →</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* PAGE 2: SINGLE MATCH DETAIL VIEW */}
+            {activePage === 'detail' && selectedDetailMatch && (() => {
+              const m = selectedDetailMatch;
+              const snap = getMatchLiveSnapshot(m);
+              const isFollowed = followedMatchIds.includes(m.id);
+              const matchFeed = feedItems.filter((f) => f.matchId === m.id);
+
+              return (
+                <div className="space-y-6">
+                  {/* Match Switcher Strip */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                      {enabledMatches.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setSelectedMatchId(item.id)}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-bold border whitespace-nowrap transition-all ${
+                            item.id === m.id
+                              ? 'bg-[#00E701] text-[#0B0F17] border-[#00E701]'
+                              : 'bg-[#151C2C] text-gray-300 border-slate-800 hover:border-slate-600'
+                          }`}
+                        >
+                          {item.parsed.homeTeam} vs {item.parsed.awayTeam}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => toggleFollowMatch(m.id, e)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+                        isFollowed
+                          ? 'bg-[#00E701]/15 border-[#00E701]/50 text-[#00E701]'
+                          : 'bg-[#151C2C] border-slate-700 text-gray-300'
+                      }`}
+                    >
+                      {isFollowed ? '🔔 已订阅本场开球提醒' : '🔔 订阅本场开球提醒'}
+                    </button>
+                  </div>
+
+                  {/* Hero Scoreboard Card */}
+                  <div className="rounded-3xl bg-gradient-to-br from-[#151C2C] via-[#151C2C] to-[#0F172A] border border-slate-800 p-6 sm:p-8 shadow-xl">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400 mb-6">
+                      <span className="font-bold text-gray-200">{m.parsed.round}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="px-3 py-1 rounded-full bg-[#00E701]/15 text-[#00E701] font-extrabold">
+                          {snap.statusLabel} · {m.currentMinute}’
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 items-center gap-4 text-center">
+                      <div>
+                        <div className="text-xl sm:text-3xl font-black text-white">
+                          {m.parsed.homeTeam}
+                        </div>
+                        <div className="text-xs text-gray-400 mt-1">主队 · 红牌 {snap.homeRedCards}</div>
+                      </div>
+
+                      <div className="flex flex-col items-center">
+                        <div className="font-mono text-4xl sm:text-6xl font-black text-white tracking-wider bg-[#0B0F17] px-5 py-3 rounded-2xl border border-slate-800">
+                          <span className={snap.homeScore > snap.awayScore ? 'text-[#00E701]' : ''}>
+                            {snap.homeScore}
+                          </span>
+                          <span className="mx-2 text-gray-600">:</span>
+                          <span className={snap.awayScore > snap.homeScore ? 'text-[#00E701]' : ''}>
+                            {snap.awayScore}
+                          </span>
+                        </div>
+                        <div className="mt-2.5 text-xs text-gray-400 font-mono">
+                          时钟进度 {Math.min(100, Math.round((m.currentMinute / 90) * 100))}%
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="text-xl sm:text-3xl font-black text-white">
+                          {m.parsed.awayTeam}
+                        </div>
+                        <div className="text-xs text-gray-400 mt-1">客队 · 红牌 {snap.awayRedCards}</div>
+                      </div>
+                    </div>
+
+                    {/* Progress bar */}
+                    <div className="mt-6 h-2 w-full rounded-full bg-[#0B0F17] overflow-hidden">
+                      <div
+                        className="h-full bg-[#00E701] transition-all duration-300"
+                        style={{ width: `${Math.min(100, Math.max(0, (m.currentMinute / 90) * 100))}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Single Match Commentary Feed */}
+                  <div className="rounded-2xl bg-[#151C2C] border border-slate-800 p-5 space-y-4">
+                    <h3 className="text-base font-extrabold text-white">本场实时文字解说流</h3>
+                    {matchFeed.length === 0 ? (
+                      <p className="text-sm text-gray-400 py-6 text-center">
+                        本场尚未产生已播报的解说事件。
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {matchFeed.map((item) => (
+                          <div
+                            key={item.id}
+                            className="rounded-xl bg-[#0B0F17]/80 border border-slate-800 p-4"
+                          >
+                            <div className="flex items-center justify-between text-xs mb-1.5">
+                              <span className="font-mono font-bold text-[#00E701]">{item.minute}’ · {item.title}</span>
+                              <span className="px-2 py-0.5 rounded bg-[#151C2C] text-gray-300 border border-slate-800">
+                                {item.badge}
+                              </span>
+                            </div>
+                            <p className="text-sm text-gray-100 leading-relaxed">{item.text}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* =============================================================== */}
+            {/* HIDDEN DIRECTOR CONSOLE (STRICTLY VISIBLE ONLY WHEN AUTHENTICATED & IN DIRECTOR VIEW) */}
+            {/* =============================================================== */}
+            {isDirectorActive && (
+              <section className="space-y-6 pt-2">
+                <div className="rounded-2xl border border-amber-400/40 bg-gradient-to-r from-[#1A2133] via-[#151C2C] to-[#1A2133] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <div className="inline-flex items-center gap-2 text-xs font-extrabold text-amber-300 uppercase tracking-wider mb-1">
+                      <span>🎬 隐藏导播控制台</span>
+                      <span>·</span>
+                      <span>{ADMIN_EMAIL}</span>
+                    </div>
+                    <h2 className="text-lg sm:text-xl font-black text-white">
+                      比赛播控、赛果解析、定时悬念与本地存档
+                    </h2>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      切回“观众视角”时，未发生赛果与未来悬念将在前台完全隔离，避免投屏剧透。
+                    </p>
+                  </div>
+
+                  {/* Speed Multiplier Selector */}
+                  <div className="bg-[#0B0F17] border border-slate-800 rounded-2xl p-3">
+                    <div className="text-[11px] text-gray-400 mb-1.5 font-semibold">
+                      解说时钟流速（1x = 1分钟/60秒真实流速）
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[1, 2, 5, 15, 30, 60].map((sp) => (
+                        <button
+                          key={sp}
+                          type="button"
+                          onClick={() => setSpeedMultiplier(sp)}
+                          className={`px-2.5 py-1 rounded-lg font-mono text-xs font-bold transition-all ${
+                            speedMultiplier === sp
+                              ? 'bg-[#00E701] text-[#0B0F17]'
+                              : 'bg-[#151C2C] text-gray-300 hover:text-white border border-slate-800'
+                          }`}
+                        >
+                          {sp}x
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Match Clock & Half-Time Lock Control Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {matches.map((m) => {
+                    const snap = getMatchLiveSnapshot(m);
+                    return (
+                      <div
+                        key={m.id}
+                        className="rounded-2xl bg-[#151C2C] border border-slate-800 p-4 flex flex-col justify-between gap-4"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="text-xs text-gray-400">{m.parsed.round}</div>
+                            <div className="text-base font-extrabold text-white mt-0.5">
+                              {m.parsed.homeTeam} <span className="text-[#00E701] font-mono">{snap.homeScore} - {snap.awayScore}</span> {m.parsed.awayTeam}
+                            </div>
+                          </div>
+                          <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-[#0B0F17] text-[#00E701] border border-slate-800">
+                            {snap.statusLabel} · {m.currentMinute}’
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {m.status === 'pre_match' && (
+                            <button
+                              type="button"
+                              onClick={() => handleStartFirstHalf(m.id)}
+                              className="px-3.5 py-2 rounded-xl bg-[#00E701] text-[#0B0F17] text-xs font-extrabold hover:brightness-110 transition-all"
+                            >
+                              ▶ 开始上半场直播
+                            </button>
+                          )}
+
+                          {m.status === 'ht_break' && (
+                            <button
+                              type="button"
+                              onClick={() => handleStartSecondHalf(m.id)}
+                              className="px-3.5 py-2 rounded-xl bg-amber-400 text-[#0B0F17] text-xs font-extrabold hover:brightness-110 transition-all"
+                            >
+                              ▶ 开始下半场直播（解除 45’ 锁定）
+                            </button>
+                          )}
+
+                          {(m.status === 'first_half' || m.status === 'second_half') && (
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePause(m.id)}
+                              className="px-3.5 py-2 rounded-xl bg-[#1C263B] text-white border border-slate-700 text-xs font-bold hover:border-[#00E701]"
+                            >
+                              {m.isRunning ? '⏸ 暂停计时' : '▶ 继续直播'}
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleResetMatch(m.id)}
+                            className="px-3 py-2 rounded-xl bg-[#0B0F17] text-gray-300 border border-slate-800 text-xs font-semibold hover:text-white"
+                          >
+                            ↺ 重置本场
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setEditingMatchId(m.id)}
+                            className="px-3 py-2 rounded-xl bg-[#0B0F17] text-sky-300 border border-slate-800 text-xs font-semibold hover:border-sky-400/50"
+                          >
+                            ✎ 编辑赛果
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Editor + Scheduled No-Goal Suspense Grid */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  {/* Left 7 Cols: Script Parser & Broadcast Settings */}
+                  <div className="lg:col-span-7 rounded-2xl bg-[#151C2C] border border-slate-800 p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-base font-extrabold text-white">赛果文本解析器与播控配置</h3>
+                        <p className="text-xs text-gray-400">
+                          支持造点/送点、点球❌/点球罚丢、乌龙球⭕、助攻、红牌🟥、扑救次数与 **比赛结束**
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleAddNewMatch}
+                        className="px-3 py-1.5 rounded-xl bg-[#1C263B] hover:bg-[#25324D] border border-slate-700 text-xs font-bold text-[#00E701]"
+                      >
+                        + 新增一场比赛
+                      </button>
+                    </div>
+
+                    {/* Match selector tabs */}
+                    <div className="flex flex-wrap gap-2">
+                      {matches.map((m, idx) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => setEditingMatchId(m.id)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
+                            editingMatchId === m.id
+                              ? 'bg-[#00E701]/15 border-[#00E701] text-[#00E701]'
+                              : 'bg-[#0B0F17] border-slate-800 text-gray-400 hover:text-white'
+                          }`}
+                        >
+                          场次 #{idx + 1}: {m.parsed.homeTeam} vs {m.parsed.awayTeam}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Toggles Row */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-[#0B0F17] p-3 rounded-xl border border-slate-800">
+                      <label className="flex items-center gap-2 text-xs font-semibold text-gray-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editorEnabled}
+                          onChange={(e) => setEditorEnabled(e.target.checked)}
+                          className="rounded accent-[#00E701] w-4 h-4"
+                        />
+                        <span>纳入实时直播</span>
+                      </label>
+
+                      <label className="flex items-center gap-2 text-xs font-semibold text-gray-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editorHighlight}
+                          onChange={(e) => setEditorHighlight(e.target.checked)}
+                          className="rounded accent-[#00E701] w-4 h-4"
+                        />
+                        <span>精华解说（4幕2倍时长）</span>
+                      </label>
+
+                      <label className="flex items-center gap-2 text-xs font-semibold text-gray-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editorHalfTimeLock}
+                          onChange={(e) => setEditorHalfTimeLock(e.target.checked)}
+                          className="rounded accent-[#00E701] w-4 h-4"
+                        />
+                        <span>45’ 半场休息锁定</span>
+                      </label>
+                    </div>
+
+                    {/* Broadcast Window / Start Minute Mode */}
+                    <div className="bg-[#0B0F17] p-3 rounded-xl border border-slate-800 space-y-2">
+                      <div className="text-xs font-bold text-gray-300">开播时段与起始分钟</div>
+                      <div className="flex flex-wrap gap-2">
+                        {[
+                          { id: 'full', label: "全场 (0'-90')" },
+                          { id: 'second_half', label: "只解说下半场 (45'-90')" },
+                          { id: 'custom', label: '自定义起始分钟' },
+                        ].map((mode) => (
+                          <button
+                            key={mode.id}
+                            type="button"
+                            onClick={() => setEditorBroadcastMode(mode.id)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                              editorBroadcastMode === mode.id
+                                ? 'bg-[#00E701] text-[#0B0F17] border-[#00E701]'
+                                : 'bg-[#151C2C] text-gray-300 border-slate-800'
+                            }`}
+                          >
+                            {mode.label}
+                          </button>
+                        ))}
+
+                        {editorBroadcastMode === 'custom' && (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              min="0"
+                              max="89"
+                              value={editorCustomStartMin}
+                              onChange={(e) => setEditorCustomStartMin(e.target.value)}
+                              className="w-20 bg-[#151C2C] border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-white"
+                            />
+                            <span className="text-xs text-gray-400">’ 起播</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Raw Script Textarea */}
+                    <textarea
+                      rows={11}
+                      value={editorRawText}
+                      onChange={(e) => setEditorRawText(e.target.value)}
+                      placeholder="输入赛果文本格式..."
+                      className="w-full rounded-xl bg-[#0B0F17] border border-slate-700 focus:border-[#00E701] focus:outline-none p-3.5 font-mono text-xs sm:text-sm text-gray-100 leading-relaxed"
+                    />
+
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs text-[#00E701]">{directorSavedBanner}</span>
+                      <button
+                        type="button"
+                        onClick={handleSaveMatchConfig}
+                        className="px-5 py-2.5 rounded-xl bg-[#00E701] text-[#0B0F17] text-xs sm:text-sm font-black hover:brightness-110 transition-all"
+                      >
+                        保存赛果与播控设置
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Right 5 Cols: Scheduled No-Goal Suspense Creator */}
+                  <div className="lg:col-span-5 rounded-2xl bg-[#151C2C] border border-slate-800 p-5 space-y-4">
+                    <div>
+                      <h3 className="text-base font-extrabold text-white">添加无进球悬念解说</h3>
+                      <p className="text-xs text-gray-400">
+                        设定未来“发生分钟”（如 73），时钟到达该分钟自动触发多段无进球悬念
+                      </p>
+                    </div>
+
+                    <form onSubmit={handleAddScheduledSuspense} className="space-y-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs text-gray-400 mb-1">所属比赛</label>
+                          <select
+                            value={suspenseMatchId}
+                            onChange={(e) => setSuspenseMatchId(e.target.value)}
+                            className="w-full bg-[#0B0F17] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                          >
+                            {matches.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.parsed.homeTeam} vs {m.parsed.awayTeam}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs text-gray-400 mb-1">发生分钟（如 73）</label>
+                          <input
+                            type="number"
+                            min="1"
+                            max="90"
+                            value={suspenseMinute}
+                            onChange={(e) => setSuspenseMinute(e.target.value)}
+                            className="w-full bg-[#0B0F17] border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white"
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="block text-xs text-gray-400 mb-1">进攻方</label>
+                          <select
+                            value={suspenseSide}
+                            onChange={(e) => setSuspenseSide(e.target.value)}
+                            className="w-full bg-[#0B0F17] border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white"
+                          >
+                            <option value="home">主队</option>
+                            <option value="away">客队</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs text-gray-400 mb-1">射门球员</label>
+                          <input
+                            type="text"
+                            value={suspensePlayer}
+                            onChange={(e) => setSuspensePlayer(e.target.value)}
+                            placeholder="如 亚马尔蕉"
+                            className="w-full bg-[#0B0F17] border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-gray-400 mb-1">传球球员（选填）</label>
+                          <input
+                            type="text"
+                            value={suspenseAssister}
+                            onChange={(e) => setSuspenseAssister(e.target.value)}
+                            placeholder="可选"
+                            className="w-full bg-[#0B0F17] border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs text-gray-400 mb-1.5">
+                          射门方式（不勾选则由系统随机）
+                        </label>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#0B0F17] p-2.5 rounded-xl border border-slate-800">
+                          {[
+                            { key: 'shot', label: '射门' },
+                            { key: 'header', label: '头球' },
+                            { key: 'volley', label: '抽射' },
+                            { key: 'longShot', label: '远射' },
+                          ].map((st) => (
+                            <label
+                              key={st.key}
+                              className="flex items-center gap-1.5 text-xs text-gray-200 cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={Boolean(suspenseShotTypes[st.key])}
+                                onChange={(e) =>
+                                  setSuspenseShotTypes((prev) => ({
+                                    ...prev,
+                                    [st.key]: e.target.checked,
+                                  }))
+                                }
+                                className="accent-[#00E701] rounded"
+                              />
+                              <span>{st.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                      <button
+                        type="submit"
+                        className="w-full py-2.5 rounded-xl bg-[#1C263B] hover:bg-[#263452] border border-[#00E701]/40 text-[#00E701] text-xs font-extrabold transition-all"
+                      >
+                        + 加入定时无进球悬念队列
+                      </button>
+                    </form>
+
+                    {/* Scheduled Suspense List */}
+                    <div className="pt-2 border-t border-slate-800 space-y-2 max-h-52 overflow-y-auto">
+                      <div className="text-xs font-bold text-gray-300">已预约无进球悬念列表</div>
+                      {matches.flatMap((m) =>
+                        (m.scheduledSuspense || []).map((item) => ({
+                          ...item,
+                          matchId: m.id,
+                          matchLabel: `${m.parsed.homeTeam} vs ${m.parsed.awayTeam}`,
+                        }))
+                      ).length === 0 ? (
+                        <div className="text-xs text-gray-500 py-2">暂无预约悬念</div>
+                      ) : (
+                        matches.flatMap((m) =>
+                          (m.scheduledSuspense || []).map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex items-center justify-between gap-2 rounded-xl bg-[#0B0F17] border border-slate-800 px-3 py-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-mono font-bold text-[#00E701] mr-1.5">
+                                  {item.minute}’
+                                </span>
+                                <span className="text-white font-semibold">{item.player}</span>
+                                <span className="text-gray-400 ml-1.5">
+                                  ({m.parsed.homeTeam} vs {m.parsed.awayTeam})
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveScheduledSuspense(m.id, item.id)}
+                                className="text-rose-400 hover:text-rose-300 font-bold px-1.5"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))
+                        )
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* LocalStorage Save Library */}
+                <div className="rounded-2xl bg-[#151C2C] border border-slate-800 p-5 space-y-4">
+                  <div>
+                    <h3 className="text-base font-extrabold text-white">
+                      本地存档库（localStorage）
+                    </h3>
+                    <p className="text-xs text-gray-400">
+                      保存多场赛果与悬念预约到本地浏览器，随时一键加载或删除
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <input
+                      type="text"
+                      value={archiveNameInput}
+                      onChange={(e) => setArchiveNameInput(e.target.value)}
+                      placeholder="输入存档名称，如：蕉甲第17轮晚场"
+                      className="flex-1 bg-[#0B0F17] border border-slate-700 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveArchive}
+                      className="px-4 py-2 rounded-xl bg-[#00E701] text-[#0B0F17] text-xs sm:text-sm font-extrabold hover:brightness-110"
+                    >
+                      保存当前存档
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {archives.map((arc) => (
+                      <div
+                        key={arc.id}
+                        className="rounded-xl bg-[#0B0F17] border border-slate-800 p-3.5 flex flex-col justify-between gap-3"
+                      >
+                        <div>
+                          <div className="text-xs font-extrabold text-white truncate">{arc.name}</div>
+                          <div className="text-[11px] text-gray-500 mt-0.5">
+                            {arc.savedAt} · {(arc.matches || []).length} 场比赛
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleLoadArchive(arc)}
+                            className="flex-1 py-1.5 rounded-lg bg-[#151C2C] hover:bg-[#1C263B] border border-slate-700 text-xs font-bold text-[#00E701]"
+                          >
+                            加载存档
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteArchive(arc.id)}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#151C2C] hover:bg-rose-950/50 border border-slate-800 text-xs text-rose-400"
+                          >
+                            删除
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            )}
+          </main>
+
+          {/* BOTTOM CONCISE PROMPT REUSE CARD */}
+          <footer className="border-t border-slate-800/90 bg-[#0B0F17] py-6 px-3 sm:px-6 mt-auto">
+            <div className="max-w-7xl mx-auto rounded-2xl bg-[#151C2C] border border-slate-800 p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-extrabold text-[#00E701]">
+                    📋 精简提示词复用卡片
+                  </div>
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    一键复制本模拟器核心需求提示词，方便后续快速生成或迭代
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPromptExpanded((v) => !v)}
+                    className="px-3 py-1.5 rounded-xl bg-[#0B0F17] border border-slate-700 text-xs font-semibold text-gray-300 hover:text-white"
+                  >
+                    {promptExpanded ? '收起文本' : '展开全文'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyPrompt}
+                    className="px-3.5 py-1.5 rounded-xl bg-[#00E701] text-[#0B0F17] text-xs font-extrabold hover:brightness-110 transition-all"
+                  >
+                    {copiedPrompt ? '✓ 已复制' : '一键复制提示词'}
+                  </button>
+                </div>
+              </div>
+
+              {promptExpanded && (
+                <pre className="mt-3 p-3.5 rounded-xl bg-[#0B0F17] border border-slate-800 text-xs text-gray-300 whitespace-pre-wrap leading-relaxed font-mono">
+                  {CONCISE_PROMPT_TEXT}
+                </pre>
+              )}
+            </div>
+          </footer>
+
+          {/* ADMIN LOGIN & SECURITY MODAL */}
+          {showLoginModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+              <div className="max-w-md w-full rounded-3xl bg-[#151C2C] border border-slate-700 p-6 shadow-2xl space-y-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-lg font-black text-white">
+                      {isAdminAuth ? '管理员账号与视角设置' : '管理员导播登录'}
+                    </h3>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      普通玩家无需登录，直接前台观赛即可
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginModal(false)}
+                    className="p-2 rounded-xl bg-[#0B0F17] text-gray-400 hover:text-white"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {!isAdminAuth ? (
+                  <form onSubmit={verifyAdminLogin} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-300 mb-1">
+                        管理员邮箱（仅限 {ADMIN_EMAIL}）
+                      </label>
+                      <input
+                        type="email"
+                        value={loginEmail}
+                        onChange={(e) => setLoginEmail(e.target.value)}
+                        className="w-full rounded-xl bg-[#0B0F17] border border-slate-700 focus:border-[#00E701] focus:outline-none px-3.5 py-2.5 text-sm text-white"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-xs font-semibold text-gray-300">管理员密码</label>
+                        <span className="text-[11px] text-gray-400">
+                          默认密码：<code className="text-[#00E701]">{DEFAULT_ADMIN_PASS}</code>
+                        </span>
+                      </div>
+                      <input
+                        type="password"
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        placeholder={`输入 ${DEFAULT_ADMIN_PASS} 或自定义密码`}
+                        className="w-full rounded-xl bg-[#0B0F17] border border-slate-700 focus:border-[#00E701] focus:outline-none px-3.5 py-2.5 text-sm text-white"
+                        required
+                      />
+                    </div>
+
+                    {loginError && (
+                      <div className="rounded-xl bg-rose-950/60 border border-rose-500/40 px-3.5 py-2.5 text-xs text-rose-200">
+                        {loginError}
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      className="w-full py-2.5 rounded-xl bg-[#00E701] text-[#0B0F17] text-sm font-black hover:brightness-110 transition-all"
+                    >
+                      验证并进入导播后台
+                    </button>
+                  </form>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="rounded-xl bg-[#0B0F17] border border-slate-800 p-3.5 text-xs space-y-1">
+                      <div className="text-gray-400">当前已登录管理员：</div>
+                      <div className="font-mono font-bold text-[#00E701]">{ADMIN_EMAIL}</div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewMode('director');
+                          setShowLoginModal(false);
+                        }}
+                        className={`py-2.5 rounded-xl text-xs font-extrabold border ${
+                          viewMode === 'director'
+                            ? 'bg-[#00E701] text-[#0B0F17] border-[#00E701]'
+                            : 'bg-[#0B0F17] text-white border-slate-700'
+                        }`}
+                      >
+                        导播后台视角
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewMode('audience');
+                          setShowLoginModal(false);
+                        }}
+                        className={`py-2.5 rounded-xl text-xs font-extrabold border ${
+                          viewMode === 'audience'
+                            ? 'bg-[#00E701] text-[#0B0F17] border-[#00E701]'
+                            : 'bg-[#0B0F17] text-white border-slate-700'
+                        }`}
+                      >
+                        观众无剧透视角
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowPasswordReset((v) => !v)}
+                      className="w-full text-left text-xs text-sky-400 hover:underline"
+                    >
+                      {showPasswordReset ? '收起修改本地密码' : '自定义并保存新管理员密码...'}
+                    </button>
+
+                    {showPasswordReset && (
+                      <form onSubmit={handleUpdateAdminPassword} className="space-y-2.5 bg-[#0B0F17] p-3 rounded-xl border border-slate-800">
+                        <input
+                          type="password"
+                          value={newCustomPass}
+                          onChange={(e) => setNewCustomPass(e.target.value)}
+                          placeholder="输入新密码（至少 4 位）"
+                          className="w-full rounded-lg bg-[#151C2C] border border-slate-700 px-3 py-2 text-xs text-white"
+                        />
+                        <button
+                          type="submit"
+                          className="w-full py-2 rounded-lg bg-sky-500 text-slate-950 text-xs font-extrabold"
+                        >
+                          更新本地密码
+                        </button>
+                        {passSavedMsg && <div className="text-xs text-[#00E701]">{passSavedMsg}</div>}
+                      </form>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleLogoutAdmin}
+                      className="w-full py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-extrabold"
+                    >
+                      退出管理员登录
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
